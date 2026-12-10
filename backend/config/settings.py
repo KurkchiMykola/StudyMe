@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 import environ
 
@@ -56,6 +57,7 @@ INSTALLED_APPS = [
     'apps.availability.apps.AvailabilityConfig',
     'apps.planning.apps.PlanningConfig',
     'apps.analytics.apps.AnalyticsConfig',
+    'apps.adminpanel.apps.AdminPanelConfig',
     'apps.common.apps.CommonConfig',
 ]
 
@@ -149,20 +151,33 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = 'accounts.User'
 
+_LOCAL_FRONTEND_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173']
 CORS_ALLOWED_ORIGINS = env.list(
     'DJANGO_CORS_ALLOWED_ORIGINS',
-    default=['http://localhost:5173', 'http://127.0.0.1:5173'],
+    default=_LOCAL_FRONTEND_ORIGINS if DEBUG else [],
 )
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = env.list(
     'DJANGO_CSRF_TRUSTED_ORIGINS',
-    default=['http://localhost:5173', 'http://127.0.0.1:5173'],
+    default=_LOCAL_FRONTEND_ORIGINS if DEBUG else [],
 )
+if not DEBUG:
+    # Ignore local Vite origins even if a development .env was copied into a
+    # production deployment. Production frontends must use their explicit HTTPS
+    # origin in the allowlists.
+    def _is_loopback_origin(origin):
+        return urlparse(origin).hostname in {'localhost', '127.0.0.1', '::1'}
+
+    CORS_ALLOWED_ORIGINS = [origin for origin in CORS_ALLOWED_ORIGINS if not _is_loopback_origin(origin)]
+    CSRF_TRUSTED_ORIGINS = [origin for origin in CSRF_TRUSTED_ORIGINS if not _is_loopback_origin(origin)]
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+SECURE_CONTENT_TYPE_NOSNIFF = True
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'apps.accounts.authentication.StudyMeJWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',

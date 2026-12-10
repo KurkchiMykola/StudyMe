@@ -22,7 +22,7 @@
 | `POST` | `/api/v1/auth/change-password/` | Перевіряє поточний пароль, змінює пароль і відкликає refresh токени |
 | `DELETE` | `/api/v1/auth/delete-account/` | Видаляє акаунт і його дані після перевірки поточного пароля |
 
-Запити реєстрації й входу мають тіло JSON. Реєстрація приймає `email`, `password`, `password_confirm` та необов'язкові `first_name`, `last_name`. Вхід приймає `email` і `password`. Успішна відповідь містить `{ "access": "…", "user": { "id", "email", "first_name", "last_name", "date_joined", "profile" } }`. Refresh token не повертається в JSON.
+Запити реєстрації й входу мають тіло JSON. Реєстрація приймає `email`, `password`, `password_confirm` та необов'язкові `first_name`, `last_name`. Вхід приймає `email` і `password`. Успішна відповідь містить `{ "access": "…", "user": { "id", "email", "first_name", "last_name", "date_joined", "is_staff", "is_superuser", "profile" } }`. `is_staff` та `is_superuser` — тільки read-only інформація для інтерфейсу; права кожного admin endpoint перевіряє Backend. Публічна реєстрація та оновлення профілю не змінюють ці прапорці. Refresh token не повертається в JSON.
 
 Refresh token зберігається в cookie `studyme_refresh` з прапорцями `HttpOnly`, `SameSite=Lax`, шляхом `/api/v1/auth/` і `Secure` поза режимом DEBUG. Access token має короткий строк дії та зберігається Frontend лише в пам'яті процесу вкладки. Після перезавантаження Frontend відновлює сесію через refresh cookie.
 
@@ -316,6 +316,84 @@ Endpoint видаляє акаунт і всі його записи транз�
   "weekly_planned_minutes": 90
 }
 ```
+
+## Адміністративний API
+
+Усі маршрути мають префікс `/api/admin/`. Запити вимагають чинний Bearer access token та `is_active=True`. Звичайний користувач отримує `403`; staff-адміністратор має мати зазначений permission, а суперкористувач проходить усі перевірки.
+
+| Метод | Endpoint | Permission | Призначення |
+|---|---|---|---|
+| `GET` | `/api/admin/access/` | будь-який admin permission | Поточні ім’я, email, роль і доступні custom permissions для Admin Panel |
+| `GET` | `/api/admin/dashboard/?days=7\|30\|90` | `view_admin_dashboard` | Реальні лічильники, реєстрації/накопичувальний приріст, стан акаунтів, використання планів і короткий список подій |
+| `GET` | `/api/admin/users/` | `view_users` | Пошук, фільтрація, сортування та серверна пагінація користувачів |
+| `GET` | `/api/admin/users/{id}/` | `view_users` | Публічні для адміністратора поля акаунта та його роль |
+| `PATCH` | `/api/admin/users/{id}/` | `manage_users` | Зміна `email`, `first_name`, `last_name`, необов’язкова причина; не приймає роль чи пароль |
+| `GET` | `/api/admin/users/{id}/activity/` | `view_users` | Агрегати предметів, завдань, планів і сесій без текстів приватного вмісту |
+| `POST` | `/api/admin/users/{id}/block/` | `block_users` | Встановлює `is_active=false`, відкликає refresh-токени та збільшує версію токенів; причина обов’язкова |
+| `POST` | `/api/admin/users/{id}/unblock/` | `block_users` | Встановлює `is_active=true`; попередні причини залишаються в журналі |
+| `DELETE` | `/api/admin/users/{id}/` | `delete_users` | Остаточне видалення після підтвердження email та причини; повертає `204` |
+| `POST` | `/api/admin/users/{id}/role/` | лише суперкористувач + `manage_admin_roles` | Призначає `user`, `admin` або `superuser` та список дозволів |
+| `GET` | `/api/admin/audit-log/` | `view_audit_logs` | Незмінний історичний журнал адміністративних дій |
+
+Список користувачів приймає `page`, `page_size` (максимум 100), `search` (email, ім’я, прізвище або числовий ID), `status=all|active|blocked`, `role=all|user|admin|superuser`, `date_from`, `date_to` та `ordering=date_joined|-date_joined|last_login|-last_login|email|-email|first_name|-first_name`. Відповідь стандартна DRF pagination: `count`, `next`, `previous`, `results`.
+
+Дашборд `days` приймає лише 7, 30 або 90. `stats` має `total`, `active`, `blocked`, `administrators`, `new_registrations_7_days`, `subjects`, `tasks`, `plans`; `registrations` містить денні `registrations` і `cumulative_users`; `plan_usage` — `created_plans` та `activated_plans`. Показники обчислюються з PostgreSQL. Короткі `recent_actions` не містять JSON details; повний журнал захищений окремим permission.
+
+Фільтри журналу: `page`, `page_size`, `action`, `actor_id`, `target_user_id`, `search` (email цільового акаунта), `date_from`, `date_to`. Доступні `action`: `USER_CREATED`, `USER_BLOCKED`, `USER_UNBLOCKED`, `USER_UPDATED`, `USER_DELETED`, `USER_ROLE_CHANGED`.
+
+Приклади:
+
+```http
+GET /api/admin/users/?search=anna&page=1&page_size=20&status=active&ordering=-date_joined
+Authorization: Bearer <access-token>
+```
+
+```json
+{
+  "count": 1,
+  "next": null,
+  "previous": null,
+  "results": [{"id": 27, "email": "anna@example.test", "first_name": "Анна", "last_name": "Коваль", "date_joined": "2026-12-01T10:00:00Z", "last_login": null, "is_active": true, "role": "user"}]
+}
+```
+
+```http
+POST /api/admin/users/27/block/
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"reason":"Порушення правил сервісу"}
+```
+
+Блокування або розблокування повертає профіль адміністративного списку. Некоректні дані повертають `400`, недостатні права — `403`, невідповідність стану/заборона захисного правила — `409`. Блокування заборонене для самого адміністратора; звичайний staff не може керувати суперкористувачем. Після блокування старий access token відхиляється при кожному запиті, а refresh token вноситься до blacklist. Після розблокування потрібен новий вхід.
+
+```http
+DELETE /api/admin/users/27/
+Authorization: Bearer <access-token>
+Content-Type: application/json
+
+{"confirmation_email":"anna@example.test","reason":"Запит користувача"}
+```
+
+Перед видаленням audit snapshot створюється в тій самій транзакції; навчальні персональні записи остаточно видаляються визначеним сервісом видалення акаунта. Не можна видалити себе, а суперкористувач захищає власний останній доступ.
+
+```http
+POST /api/admin/users/27/role/
+Authorization: Bearer <superuser-access-token>
+Content-Type: application/json
+
+{"role":"admin","permissions":["view_users","block_users"],"reason":"Черговий адміністратор"}
+```
+
+```json
+{"id":27,"email":"anna@example.test","role":"admin","is_staff":true,"is_superuser":false,"permissions":["view_users","block_users"]}
+```
+
+`GET /api/admin/users/{id}/activity/` повертає лише лічильники `subject_count`, `task_count`, `completed_task_count`, `plan_count`, `session_count`, `actual_study_minutes`; назви завдань, описи й нотатки не повертаються.
+
+`GET /api/admin/audit-log/?action=USER_BLOCKED&actor_id=3&search=anna&date_from=2026-12-01&date_to=2026-12-10&page=1&page_size=25` повертає сторінковий список із полями actor/target snapshots, action, reason, details і `created_at`. Записів не можна створити, відредагувати чи видалити через Admin API.
+
+Custom permissions Django визначені в `accounts.User`: `view_admin_dashboard`, `view_users`, `manage_users`, `block_users`, `delete_users`, `view_audit_logs`, `manage_admin_roles`. Лише суперкористувач може змінювати роль та список permissions через React endpoint; звичайна реєстрація та профіль не можуть змінити `is_staff`, `is_superuser` або permissions. Django Admin залишається доступним за `/admin/` і доповнює React Admin Panel.
 
 ## Загальні правила контракту
 

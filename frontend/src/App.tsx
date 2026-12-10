@@ -17,6 +17,12 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then((module) => ({
 const SubjectsPage = lazy(() => import('./pages/SubjectsPage').then((module) => ({ default: module.SubjectsPage })))
 const SubjectDetailPage = lazy(() => import('./pages/SubjectDetailPage').then((module) => ({ default: module.SubjectDetailPage })))
 const TasksPage = lazy(() => import('./pages/TasksPage').then((module) => ({ default: module.TasksPage })))
+const AdminRoute = lazy(() => import('./features/admin/AdminRoute').then((module) => ({ default: module.AdminRoute })))
+const AdminLayout = lazy(() => import('./features/admin/AdminLayout').then((module) => ({ default: module.AdminLayout })))
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then((module) => ({ default: module.AdminDashboardPage })))
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })))
+const AdminUserDetailsPage = lazy(() => import('./pages/admin/AdminUserDetailsPage').then((module) => ({ default: module.AdminUserDetailsPage })))
+const AdminAuditLogPage = lazy(() => import('./pages/admin/AdminAuditLogPage').then((module) => ({ default: module.AdminAuditLogPage })))
 
 function App() {
   return (
@@ -27,6 +33,14 @@ function App() {
           <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
           <Route path="/" element={<LandingPage />} />
           <Route element={<ProtectedRoute />}>
+            <Route element={<AdminRoute />}>
+              <Route path="/admin-panel" element={<AdminLayout />}>
+                <Route index element={<AdminDashboardPage />} />
+                <Route path="users" element={<AdminUsersPage />} />
+                <Route path="users/:id" element={<AdminUserDetailsPage />} />
+                <Route path="audit-log" element={<AdminAuditLogPage />} />
+              </Route>
+            </Route>
             <Route element={<AppLayout />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />

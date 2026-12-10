@@ -1,7 +1,7 @@
 import { DateTime } from 'luxon'
 import axios from 'axios'
 import { CalendarClock, CalendarPlus, Check, LoaderCircle, Pencil, RotateCcw, XCircle } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
@@ -84,6 +84,8 @@ export function CalendarPage() {
   const { user } = useAuth()
   const toast = useToast()
   const timeZone = user?.profile.timezone || 'Europe/Kyiv'
+  const [isMobileViewport, setIsMobileViewport] = useState(() => window.matchMedia('(max-width: 640px)').matches)
+  const lastMobileViewport = useRef(isMobileViewport)
   const userId = user?.id ?? 0
   const [range, setRange] = useState(() => initialWeekRange(timeZone))
   const [draftRange, setDraftRange] = useState<SessionDraftRange | null>(null)
@@ -247,7 +249,7 @@ export function CalendarPage() {
           plugins={calendarPlugins}
           locale={ukLocale}
           timeZone={timeZone}
-          initialView="timeGridWeek"
+          initialView={isMobileViewport ? 'timeGridDay' : 'timeGridWeek'}
           initialDate={DateTime.now().setZone(timeZone).toISODate() ?? undefined}
           firstDay={1}
           weekends
@@ -271,6 +273,13 @@ export function CalendarPage() {
           datesSet={(info) => {
             const nextRange = { start: info.start.toISOString(), end: info.end.toISOString() }
             setRange((current) => current.start === nextRange.start && current.end === nextRange.end ? current : nextRange)
+          }}
+          windowResize={(info) => {
+            const isMobile = window.matchMedia('(max-width: 640px)').matches
+            if (isMobile === lastMobileViewport.current) return
+            lastMobileViewport.current = isMobile
+            setIsMobileViewport(isMobile)
+            info.view.calendar.changeView(isMobile ? 'timeGridDay' : 'timeGridWeek')
           }}
           events={events}
           select={chooseCalendarSlot}

@@ -41,8 +41,9 @@ button { font: inherit; }
 .fc .fc-daygrid-event { white-space: normal; }
 
 @media (max-width: 640px) {
-  .fc .fc-toolbar.fc-header-toolbar { align-items: flex-start; }
+  .fc .fc-toolbar.fc-header-toolbar { align-items: stretch; flex-direction: column; }
   .fc .fc-toolbar-title { font-size: 0.95rem; }
+  .fc .fc-toolbar-chunk { display: flex; justify-content: center; }
   .fc .fc-toolbar-chunk:last-child { width: 100%; }
   .fc .fc-toolbar-chunk:last-child .fc-button-group { display: flex; width: 100%; }
   .fc .fc-toolbar-chunk:last-child .fc-button { flex: 1; padding-inline: 0.45rem; }

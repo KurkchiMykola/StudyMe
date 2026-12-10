@@ -41,8 +41,8 @@ class CurrentUserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("id", "email", "first_name", "last_name", "date_joined", "profile")
-        read_only_fields = ("id", "email", "date_joined", "profile")
+        fields = ("id", "email", "first_name", "last_name", "date_joined", "is_staff", "is_superuser", "profile")
+        read_only_fields = ("id", "email", "date_joined", "is_staff", "is_superuser", "profile")
 
 
 class ProfileUpdateSerializer(serializers.Serializer):

@@ -3,6 +3,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
@@ -20,6 +21,7 @@ def ensure_user_profile(user):
 
 def issue_token_pair(user):
     refresh = RefreshToken.for_user(user)
+    refresh["auth_version"] = user.auth_version
     return {"access": str(refresh.access_token)}, str(refresh)
 
 
@@ -42,6 +44,18 @@ def clear_refresh_cookie(response):
 
 
 def refresh_access_token(raw_refresh):
+    # Refresh tokens are cookie-only, but still validate the live account state
+    # and credential version before asking Simple JWT to rotate the token.
+    token = RefreshToken(raw_refresh)
+    user_id = token.get(api_settings.USER_ID_CLAIM)
+    if user_id is None:
+        raise TokenError("Refresh token has no user identifier")
+    user = User.objects.filter(**{api_settings.USER_ID_FIELD: user_id}).first()
+    if user is None or not user.is_active:
+        raise TokenError("Refresh token belongs to an inactive or missing account")
+    if token.get("auth_version", 0) != user.auth_version:
+        raise TokenError("Refresh token has been revoked")
+
     serializer = TokenRefreshSerializer(data={"refresh": raw_refresh})
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data

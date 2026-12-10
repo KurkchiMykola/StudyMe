@@ -1,0 +1,6 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+
+export function AdminPaginationControls({ count, page, pageSize, onPageChange }: { count: number; page: number; pageSize: number; onPageChange: (page: number) => void }) {
+  const totalPages = Math.max(1, Math.ceil(count / pageSize))
+  return <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-4 py-3"><p className="text-xs text-slate-500">{count ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, count)} з ${count}` : 'Записів немає'}</p><div className="flex items-center gap-2"><button type="button" aria-label="Попередня сторінка" disabled={page <= 1} onClick={() => onPageChange(page - 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40"><ChevronLeft size={17} /></button><span className="min-w-16 text-center text-xs font-medium text-slate-600">{page} / {totalPages}</span><button type="button" aria-label="Наступна сторінка" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} className="grid size-9 place-items-center rounded-lg border border-slate-200 text-slate-600 disabled:opacity-40"><ChevronRight size={17} /></button></div></div>
+}

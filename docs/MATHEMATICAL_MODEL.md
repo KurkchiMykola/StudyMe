@@ -147,10 +147,10 @@ result = optimize(request)
 
 ## Запуск тестів без Django та PostgreSQL
 
-Із папки `backend`:
+Із папки `backend` після активації Python virtual environment:
 
 ```powershell
-.\.runtime\python\python.exe -m unittest apps.planning.optimization.test_optimization -v
+python -m unittest apps.planning.optimization.test_optimization -v
 ```
 
-Тестовий файл використовує лише `unittest`, PuLP і типи оптимізатора. Окремий малий сценарій також звіряє цільове значення з повним перебором усіх допустимих призначень.
+Якщо virtual environment не активоване, у Windows PowerShell виконайте `.\.venv\Scripts\python.exe -m unittest apps.planning.optimization.test_optimization -v` із `backend`, а в Linux/macOS активуйте `.venv` командою `source .venv/bin/activate`. Тестовий файл використовує лише `unittest`, PuLP і типи оптимізатора. Окремий малий сценарій також звіряє цільове значення з повним перебором усіх допустимих призначень.

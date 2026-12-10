@@ -20,6 +20,7 @@ from apps.planning.views import calendar_events
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/admin/', include('apps.adminpanel.urls')),
     path('api/health/', include('apps.common.urls')),
     path('api/calendar/events/', calendar_events, name='calendar-events'),
     path('api/v1/', include('apps.common.api_urls')),

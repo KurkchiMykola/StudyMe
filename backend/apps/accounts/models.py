@@ -15,6 +15,8 @@ from apps.common.models import ValidatedModel
 class User(AbstractUser):
     username = None
     email = models.EmailField(unique=True)
+    # Incremented when credentials are forcibly revoked by an administrator.
+    auth_version = models.PositiveIntegerField(default=0, editable=False)
 
     objects = UserManager()
 
@@ -22,6 +24,15 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []
 
     class Meta:
+        permissions = [
+            ("view_admin_dashboard", "Can view the administrative dashboard"),
+            ("view_users", "Can view user accounts"),
+            ("manage_users", "Can edit user accounts"),
+            ("block_users", "Can block and unblock user accounts"),
+            ("delete_users", "Can permanently delete user accounts"),
+            ("view_audit_logs", "Can view administrative audit logs"),
+            ("manage_admin_roles", "Can manage administrative roles"),
+        ]
         constraints = [
             models.UniqueConstraint(Lower("email"), name="accounts_user_email_ci_unique"),
         ]

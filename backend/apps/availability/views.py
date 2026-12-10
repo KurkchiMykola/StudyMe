@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db import IntegrityError
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import ValidationError
@@ -16,6 +17,17 @@ from apps.availability.services import get_user_available_intervals
 from apps.common.pagination import DefaultResultsPagination
 
 
+def _save_with_user_lock(serializer, owner, overlap_error, **kwargs):
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=owner.pk)
+        try:
+            serializer.save(**kwargs)
+        except DjangoValidationError as exc:
+            raise ValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
+        except IntegrityError as exc:
+            raise ValidationError({"start_time": overlap_error}) from exc
+
+
 class AvailabilityRuleViewSet(viewsets.ModelViewSet):
     serializer_class = AvailabilityRuleSerializer
     permission_classes = (IsAuthenticated,)
@@ -25,19 +37,18 @@ class AvailabilityRuleViewSet(viewsets.ModelViewSet):
         return AvailabilityRule.objects.filter(user=self.request.user)
 
     def perform_create(self, serializer):
-        self._save(serializer, user=self.request.user)
+        self._save(serializer, self.request.user, user=self.request.user)
 
     def perform_update(self, serializer):
-        self._save(serializer)
+        self._save(serializer, self.request.user)
 
-    @staticmethod
-    def _save(serializer, **kwargs):
-        try:
-            serializer.save(**kwargs)
-        except DjangoValidationError as exc:
-            raise ValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
-        except IntegrityError as exc:
-            raise ValidationError({"start_time": "Правило з таким часом уже існує або перетинається з іншим."}) from exc
+    def _save(self, serializer, owner, **kwargs):
+        _save_with_user_lock(
+            serializer,
+            owner,
+            "Правило з таким часом уже існує або перетинається з іншим.",
+            **kwargs,
+        )
 
 
 class AvailabilityExceptionViewSet(viewsets.ModelViewSet):
@@ -66,19 +77,18 @@ class AvailabilityExceptionViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
-        self._save(serializer, user=self.request.user)
+        self._save(serializer, self.request.user, user=self.request.user)
 
     def perform_update(self, serializer):
-        self._save(serializer)
+        self._save(serializer, self.request.user)
 
-    @staticmethod
-    def _save(serializer, **kwargs):
-        try:
-            serializer.save(**kwargs)
-        except DjangoValidationError as exc:
-            raise ValidationError(getattr(exc, "message_dict", {"detail": exc.messages})) from exc
-        except IntegrityError as exc:
-            raise ValidationError({"start_time": "Виняток перетинається з іншим винятком того самого типу."}) from exc
+    def _save(self, serializer, owner, **kwargs):
+        _save_with_user_lock(
+            serializer,
+            owner,
+            "Виняток перетинається з іншим винятком того самого типу.",
+            **kwargs,
+        )
 
 
 class _ExceptionDateFilterSerializer(serializers.Serializer):

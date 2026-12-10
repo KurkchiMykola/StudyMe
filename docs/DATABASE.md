@@ -26,7 +26,10 @@ erDiagram
 
 - Унікальний обов’язковий `email`, `USERNAME_FIELD = "email"`.
 - `first_name`, `last_name`, `date_joined` та інші стандартні поля Django.
+- `is_active`, `is_staff`, `is_superuser`, групи й Django permissions — стандартні джерела авторизації адміністратора. `auth_version` збільшується під час примусового відкликання токенів.
 - `UserManager` нормалізує email, хешує пароль через `set_password` і перевіряє прапорці суперкористувача.
+
+Адміністративні custom permissions визначені в `accounts.User.Meta.permissions`: `view_admin_dashboard`, `view_users`, `manage_users`, `block_users`, `delete_users`, `view_audit_logs`, `manage_admin_roles`. Суперкористувач має всі права Django; staff-адміністратор повинен отримати конкретні permissions через Django Admin.
 
 ### UserProfile (`accounts.UserProfile`)
 
@@ -104,6 +107,14 @@ erDiagram
 - Власника сесії змінювати не можна; завершену сесію не можна переприв’язати до іншого завдання.
 - `task` і `user` мають `PROTECT`, щоб не втратити історію. Видалення плану зберігає сесію через `SET_NULL`.
 
+### AdminAuditLog (`adminpanel.AdminAuditLog`)
+
+- `actor` — nullable FK на адміністратора з `SET_NULL`; видалення адміністратора не видаляє його записи журналу. `actor_snapshot_id` і `actor_email_snapshot` лишають історичну ідентичність.
+- `target_user_id` та `target_email` — snapshots без FK, тому вони зберігаються після остаточного видалення цільового користувача.
+- `action`: `USER_CREATED`, `USER_BLOCKED`, `USER_UNBLOCKED`, `USER_UPDATED`, `USER_DELETED`, `USER_ROLE_CHANGED`; `reason`, `details` (JSON) та timezone-aware `created_at`.
+- Django Admin показує журнал лише для `view_audit_logs`; додавання, редагування й видалення через нього вимкнені. Admin API має лише read endpoint журналу. Модель відмовляє у звичайному `save()` наявного запису та в `delete()`.
+- Видалення користувача створює snapshot у тій самій транзакції перед каскадом явного видалення його навчальних даних. Причини блокувань зберігаються як окремі події і не перезаписуються під час розблокування.
+
 ## Цілісність, доступ і індекси
 
 - PostgreSQL `CheckConstraint` перевіряють межі пріоритету, допустимі статуси й типи, часові/датові межі, тривалість сесії та ліміти профілю.
@@ -115,4 +126,4 @@ erDiagram
 
 ## Міграції
 
-Моделі живуть у відповідних предметних apps, а зміни схеми виконуються лише версійованими Django-міграціями. Поточні міграції додають `UserProfile`, `Subject`, `Task`, `AvailabilityRule`, `AvailabilityException`, `StudyPlan` і `StudySession` до вже налаштованого кастомного `accounts.User`.
+Моделі живуть у відповідних предметних apps, а зміни схеми виконуються лише версійованими Django-міграціями. Admin Panel додає `auth_version`, permissions кастомного User і таблицю `adminpanel.AdminAuditLog`.

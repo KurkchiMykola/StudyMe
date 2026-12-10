@@ -100,6 +100,17 @@ class AuthenticationApiTests(TestCase):
         replayed = self.post("/api/v1/auth/refresh/")
         self.assertEqual(replayed.status_code, 401)
 
+    def test_refresh_rejects_token_with_stale_auth_version(self):
+        login = self.login()
+        self.client.cookies[REFRESH_COOKIE_NAME] = login.cookies[REFRESH_COOKIE_NAME].value
+        self.user.auth_version += 1
+        self.user.save(update_fields=("auth_version",))
+
+        response = self.post("/api/v1/auth/refresh/")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.cookies[REFRESH_COOKIE_NAME]["max-age"], 0)
+
     def test_logout_blacklists_refresh_and_clears_cookie(self):
         login = self.login()
         refresh = login.cookies[REFRESH_COOKIE_NAME].value
@@ -178,7 +189,10 @@ class AuthenticationApiTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.cookies[REFRESH_COOKIE_NAME]["max-age"], 0)
-        self.assertTrue(get_user_model().objects.get(pk=self.user.pk).check_password("Another-Unique-Strong-2026!"))
+        user = get_user_model().objects.get(pk=self.user.pk)
+        self.assertTrue(user.check_password("Another-Unique-Strong-2026!"))
+        self.assertEqual(user.auth_version, 1)
+        self.assertEqual(self.client.get("/api/v1/auth/me/").status_code, 401)
         self.client.cookies[REFRESH_COOKIE_NAME] = old_refresh
         self.assertEqual(self.post("/api/v1/auth/refresh/").status_code, 401)
 

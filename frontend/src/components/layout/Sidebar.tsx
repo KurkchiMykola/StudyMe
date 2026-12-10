@@ -1,5 +1,6 @@
-import { Activity, BarChart3, BookOpen, CalendarDays, ClipboardList, LayoutDashboard, Settings, Sparkles } from 'lucide-react'
+import { Activity, BarChart3, BookOpen, CalendarDays, ClipboardList, LayoutDashboard, Settings, Shield, Sparkles } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
+import { useAuth } from '../../features/auth/useAuth'
 
 interface SidebarProps {
   open: boolean
@@ -19,7 +20,7 @@ const links = [
 
 export function Sidebar({ open, onNavigate }: SidebarProps) {
   return (
-    <aside className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-200 bg-white px-4 py-5 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+    <aside className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col overflow-y-auto overscroll-contain border-r border-slate-200 bg-white px-4 py-5 transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
       <NavLink to="/dashboard" onClick={onNavigate} className="mb-9 flex items-center gap-3 px-2">
         <span className="grid size-10 place-items-center rounded-xl bg-blue-950 text-white"><BookOpen size={20} /></span>
         <span>
@@ -42,6 +43,8 @@ export function Sidebar({ open, onNavigate }: SidebarProps) {
             {label}
           </NavLink>
         ))}
+        {/* The link is a convenience only; every admin API independently checks permissions. */}
+        <AdminPanelLink onNavigate={onNavigate} />
       </nav>
 
       <div className="mt-auto rounded-2xl bg-slate-50 p-4">
@@ -50,4 +53,11 @@ export function Sidebar({ open, onNavigate }: SidebarProps) {
       </div>
     </aside>
   )
+}
+
+function AdminPanelLink({ onNavigate }: { onNavigate: () => void }) {
+  // Kept separate from route authorization; non-staff accounts never see this navigation item.
+  const { user } = useAuth()
+  if (!user?.is_staff) return null
+  return <><div className="my-3 border-t border-slate-100" /><NavLink to="/admin-panel" onClick={onNavigate} className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? 'bg-violet-50 text-violet-950' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}><Shield size={18} strokeWidth={1.9} />Адмінпанель</NavLink></>
 }

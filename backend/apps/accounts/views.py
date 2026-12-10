@@ -1,4 +1,5 @@
 from django.db import IntegrityError, transaction
+from django.contrib.auth import get_user_model
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
@@ -130,9 +131,13 @@ class ChangePasswordView(APIView):
         serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
-            request.user.set_password(serializer.validated_data["new_password"])
-            request.user.save(update_fields=("password",))
-            blacklist_user_refresh_tokens(request.user)
+            user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            if not user.check_password(serializer.validated_data["current_password"]):
+                raise ValidationError({"current_password": "Поточний пароль неправильний."})
+            user.set_password(serializer.validated_data["new_password"])
+            user.auth_version += 1
+            user.save(update_fields=("password", "auth_version"))
+            blacklist_user_refresh_tokens(user)
         response = Response({"detail": "Пароль змінено. Увійдіть знову."})
         return clear_refresh_cookie(response)
 
